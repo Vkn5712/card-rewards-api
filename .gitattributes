@@ -1,0 +1,6 @@
+# Keep Unix line endings on shell scripts even when committed from Windows,
+# otherwise ./mvnw fails on Linux (CI, Docker) with "bad interpreter".
+* text=auto
+mvnw text eol=lf
+*.sh text eol=lf
+*.cmd text eol=crlf

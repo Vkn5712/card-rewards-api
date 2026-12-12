@@ -1,0 +1,37 @@
+spring:
+  application:
+    name: card-rewards-api
+  datasource:
+    url: ${DB_URL:jdbc:postgresql://localhost:5432/cardrewards}
+    username: ${DB_USER:cardrewards}
+    password: ${DB_PASSWORD:cardrewards}
+  jpa:
+    open-in-view: false
+    hibernate:
+      ddl-auto: validate   # Flyway owns the schema; Hibernate only checks it matches
+  mvc:
+    problemdetails:
+      enabled: true
+
+# Fraud rules. Tune per environment without a code change.
+fraud:
+  velocity:
+    max-transactions: 5      # attempts allowed per card inside the window
+    window: 10m
+  amount:
+    min-history: 5           # approved transactions needed before the spike rule applies
+    spike-multiplier: 5      # flag when amount > multiplier x the card's recent average...
+    spike-floor: 10000.00    # ...and above this floor, so small purchases are never flagged
+    new-card-ceiling: 200000.00  # hard cap while a card has too little history
+
+springdoc:
+  swagger-ui:
+    path: /swagger-ui.html
+  api-docs:
+    path: /v3/api-docs
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info
