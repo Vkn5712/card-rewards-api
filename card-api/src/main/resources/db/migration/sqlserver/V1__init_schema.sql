@@ -5,7 +5,8 @@
 --      so "order-1" and "ORDER-1" would count as the same Idempotency-Key.
 --   3. UNIQUE treats NULLs as equal, so only one purchase per card could omit its Idempotency-Key.
 --      A filtered unique index gives the PostgreSQL behaviour.
---   4. DATETIME2(6) keeps microseconds, matching the application clock. DATETIME rounds to 3 ms.
+--   4. DATETIMEOFFSET(6) stores a moment in time with its offset, to the microsecond, as TIMESTAMPTZ does.
+--      DATETIME has no offset and rounds to about 3 ms.
 CREATE TABLE cards (
     id               BIGINT IDENTITY (1, 1) CONSTRAINT pk_cards PRIMARY KEY,
     holder_name      NVARCHAR(100)  NOT NULL,
@@ -16,7 +17,7 @@ CREATE TABLE cards (
     reward_points    BIGINT         NOT NULL CONSTRAINT df_reward_points DEFAULT 0
                                              CONSTRAINT chk_reward_points CHECK (reward_points >= 0),
     version          BIGINT         NOT NULL CONSTRAINT df_version DEFAULT 0,
-    created_at       DATETIME2(6)   NOT NULL,
+    created_at       DATETIMEOFFSET(6)   NOT NULL,
     CONSTRAINT chk_available_within_limit CHECK (available_credit <= credit_limit)
 );
 
@@ -30,8 +31,8 @@ CREATE TABLE card_transactions (
     decline_reason    VARCHAR(40),
     points_earned     BIGINT         NOT NULL CONSTRAINT df_points_earned DEFAULT 0,
     idempotency_key   VARCHAR(64) COLLATE Latin1_General_100_BIN2,
-    created_at        DATETIME2(6)   NOT NULL,
-    reversed_at       DATETIME2(6)
+    created_at        DATETIMEOFFSET(6)   NOT NULL,
+    reversed_at       DATETIMEOFFSET(6)
 );
 
 CREATE UNIQUE INDEX uq_card_idempotency_key ON card_transactions (card_id, idempotency_key)
@@ -46,7 +47,7 @@ CREATE TABLE reward_ledger (
     entry_type     VARCHAR(20)   NOT NULL,
     points         BIGINT        NOT NULL,
     description    NVARCHAR(200) NOT NULL,
-    created_at     DATETIME2(6)  NOT NULL
+    created_at     DATETIMEOFFSET(6)  NOT NULL
 );
 
 CREATE INDEX idx_ledger_card_created ON reward_ledger (card_id, created_at DESC);

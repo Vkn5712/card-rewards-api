@@ -15,8 +15,6 @@ spring:
     open-in-view: false
     hibernate:
       ddl-auto: validate   # Flyway owns the schema; Hibernate only checks it matches
-    properties:
-      hibernate.jdbc.time_zone: UTC   # DATETIME2 has no zone, so never let the server's zone decide
   mvc:
     problemdetails:
       enabled: true
