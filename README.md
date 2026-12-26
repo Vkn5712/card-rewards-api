@@ -92,19 +92,19 @@ card-api asks three questions of every request: is this *application* allowed to
 
 **The cache never shows an old total.** Its key contains the card's version number, which every purchase and reversal raises. The usual "delete the entry after saving" has a race: a slow reader can put the old total back just after the delete.
 
-**Is the cache worth it?** Measured on a laptop, for one month's total:
+**Is the cache worth it?** Median time to get one month's total, measured in GitHub Actions:
 
-| Purchases in the month | PostgreSQL, median | Redis, median |
-|---|---|---|
-| 100 | 1.4 ms | 1.6 ms |
-| 2,000 | 2.8 ms | 1.2 ms |
-| 20,000 | 11.3 ms | 1.3 ms |
+| Purchases in the month | PostgreSQL | Redis | SQL Server | Redis |
+|---|---|---|---|---|
+| 100 | 0.3 ms | 0.2 ms | 0.9 ms | 0.5 ms |
+| 2,000 | 0.8 ms | 0.2 ms | 4.6 ms | 0.4 ms |
+| 20,000 | 4.9 ms | 0.2 ms | 47 ms | 0.4 ms |
 
-For an ordinary card, no: the index already makes the query as fast as a trip to Redis. It pays off for cards with thousands of purchases a month, such as a company's. `SpendingCacheMeasurement` repeats this.
+For an ordinary card, hardly: the index already answers in under a millisecond, and on a laptop Redis was no faster at all. It pays off for cards with thousands of purchases a month, such as a company's. An index that also holds the amount and category might do as well; that has not been tried. `SpendingCacheMeasurement` repeats the measurement.
 
 ## Moving to SQL Server
 
-Hibernate hides most of the difference between the databases, but not all of it. `DatabaseBehaviourTest` covers what a direct copy of the PostgreSQL schema gets wrong:
+Hibernate hides most of the difference between the databases, but not all of it. `DatabaseBehaviourTest` covers what a direct copy of the PostgreSQL schema gets wrong. With such a copy, all six of its tests fail:
 
 | On SQL Server | What would go wrong | What the schema does |
 |---|---|---|
