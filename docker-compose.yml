@@ -1,3 +1,5 @@
+# The whole system on PostgreSQL. For SQL Server add: -f docker-compose.yml -f docker-compose.sqlserver.yml
+# The passwords and client secrets here are for this demo only.
 services:
   db:
     image: postgres:17-alpine
@@ -15,17 +17,67 @@ services:
       timeout: 3s
       retries: 10
 
-  api:
-    build: .
+  redis:
+    image: redis:8.6.10-alpine
+    # Nothing in here needs to outlive a restart, and when it is full the least used entries go first.
+    command: ["redis-server", "--save", "", "--maxmemory", "64mb", "--maxmemory-policy", "allkeys-lru"]
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  auth-server:
+    build: { context: ., target: auth-server }
+    environment:
+      AUTH_ISSUER: http://localhost:9000
+      PORTAL_URL: http://localhost:8081
+      AUTH_ACCESS_TOKEN_TTL: ${AUTH_ACCESS_TOKEN_TTL:-5m}
+    ports:
+      - "9000:9000"
+    mem_limit: 384m
+    healthcheck: &health
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://localhost:9000/actuator/health"]
+      interval: 3s
+      timeout: 3s
+      retries: 40
+
+  card-api:
+    build: { context: ., target: card-api }
     depends_on:
-      db:
-        condition: service_healthy
+      db: { condition: service_healthy }
+      redis: { condition: service_healthy }
+      auth-server: { condition: service_healthy }
     environment:
       DB_URL: jdbc:postgresql://db:5432/cardrewards
       DB_USER: cardrewards
       DB_PASSWORD: cardrewards
+      REDIS_HOST: redis
+      # Browsers and this container reach auth-server at different addresses. The first is the name in the tokens.
+      AUTH_ISSUER: http://localhost:9000
+      AUTH_JWKS_URI: http://auth-server:9000/oauth2/jwks
     ports:
       - "${API_PORT:-8080}:8080"
+    mem_limit: 512m
+    healthcheck:
+      <<: *health
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://localhost:8080/actuator/health"]
+
+  portal:
+    build: { context: ., target: portal }
+    depends_on:
+      card-api: { condition: service_healthy }
+    environment:
+      REDIS_HOST: redis
+      CARD_API_URL: http://card-api:8080
+      AUTH_ISSUER: http://localhost:9000
+      AUTH_INTERNAL_URL: http://auth-server:9000
+    ports:
+      - "8081:8081"
+    mem_limit: 384m
+    healthcheck:
+      <<: *health
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://localhost:8081/actuator/health"]
 
 volumes:
   db-data:

@@ -1,0 +1,44 @@
+# Runs card-api on SQL Server instead of PostgreSQL:
+#   docker compose -f docker-compose.yml -f docker-compose.sqlserver.yml up -d --build --wait
+# Needs about 4 GB of memory for Docker. ACCEPT_EULA accepts Microsoft's licence for the free Developer
+# edition, which is for development and testing only.
+services:
+  db:
+    image: mcr.microsoft.com/mssql/server:2022-latest
+    environment: !override
+      ACCEPT_EULA: "Y"
+      MSSQL_PID: Developer
+      MSSQL_SA_PASSWORD: ${MSSQL_SA_PASSWORD:-Local-admin-1}
+    ports: !override
+      - "${DB_PORT:-1433}:1433"
+    volumes: !override
+      - mssql-data:/var/opt/mssql
+    healthcheck:
+      test: ["CMD-SHELL", "/opt/mssql-tools18/bin/sqlcmd -C -S localhost -U sa -P \"$$MSSQL_SA_PASSWORD\" -Q 'SELECT 1' -b -o /dev/null"]
+      interval: 5s
+      timeout: 5s
+      retries: 30
+
+  # Creates the database and the application's own login, then exits.
+  db-setup:
+    image: mcr.microsoft.com/mssql/server:2022-latest
+    depends_on:
+      db: { condition: service_healthy }
+    volumes:
+      - ./docker/sqlserver/create-database.sql:/create-database.sql:ro
+    environment:
+      MSSQL_SA_PASSWORD: ${MSSQL_SA_PASSWORD:-Local-admin-1}
+    entrypoint: ["/bin/bash", "-c"]
+    command:
+      - /opt/mssql-tools18/bin/sqlcmd -C -b -S db -U sa -P "$$MSSQL_SA_PASSWORD" -v APP_PASSWORD=Card-rewards-1 -i /create-database.sql
+
+  card-api:
+    depends_on:
+      db-setup: { condition: service_completed_successfully }
+    environment:
+      DB_URL: jdbc:sqlserver://db:1433;databaseName=cardrewards;encrypt=true;trustServerCertificate=true;sendStringParametersAsUnicode=false
+      DB_USER: cardrewards
+      DB_PASSWORD: Card-rewards-1
+
+volumes:
+  mssql-data:

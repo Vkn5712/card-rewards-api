@@ -1,0 +1,8 @@
+# Tests share a few callers and run fast. RateLimitTest sets its own small limits.
+rate-limit:
+  user:
+    capacity: 100000
+    refill-per-second: 1000
+  client:
+    capacity: 100000
+    refill-per-second: 1000

@@ -6,32 +6,67 @@ on:
   pull_request:
 
 jobs:
+  # Unit and integration tests. The card API's run on each database it supports, started by Testcontainers.
   test:
+    name: Tests on ${{ matrix.db }}
     runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        db: [postgresql, sqlserver]
     steps:
       - uses: actions/checkout@v7
-
       - uses: actions/setup-java@v6
         with:
           distribution: temurin
           java-version: '21'
           cache: maven
-
-      # Unit tests + integration tests against PostgreSQL in Docker (Testcontainers), then coverage report.
       - name: Build and test
-        run: ./mvnw -B verify
-
-      - name: Upload coverage report
+        run: ./mvnw -B verify -Dtest.db=${{ matrix.db }}
+      - name: Measure the spending cache
+        run: ./mvnw -B -pl card-api test -Dtest.db=${{ matrix.db }} -Dtest=SpendingCacheMeasurement | grep -E "CACHE|BUILD|ERROR"
+      - name: Upload coverage reports
         if: always()
         uses: actions/upload-artifact@v7
         with:
-          name: jacoco-report
-          path: target/site/jacoco/
+          name: coverage-${{ matrix.db }}
+          path: '*/target/site/jacoco/'
 
-  docker:
+  # The whole system in Docker: the demo script, then a browser, then stopping parts of it.
+  e2e:
+    name: Whole system on ${{ matrix.db }}
     runs-on: ubuntu-latest
-    needs: test
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - db: postgresql
+            compose: docker-compose.yml
+          - db: sqlserver
+            compose: docker-compose.yml:docker-compose.sqlserver.yml
+    env:
+      COMPOSE_FILE: ${{ matrix.compose }}
+      # So short that the portal renews its token on almost every call.
+      AUTH_ACCESS_TOKEN_TTL: 1m
     steps:
       - uses: actions/checkout@v7
-      - name: Build Docker image
-        run: docker build -t card-rewards-api:${{ github.sha }} .
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: '21'
+          cache: maven
+      - name: Start everything
+        run: docker compose up -d --build --wait
+      - name: Run the demo script
+        run: ./scripts/demo.sh
+      - name: Browser and failure tests
+        run: ./mvnw -B -Pe2e -pl e2e verify
+      - name: Show service logs
+        if: failure()
+        run: docker compose ps -a; docker compose logs --tail 150
+      - name: Upload screenshots
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: screenshots-${{ matrix.db }}
+          path: e2e/target/screenshots/
