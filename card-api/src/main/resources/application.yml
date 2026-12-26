@@ -1,0 +1,74 @@
+spring:
+  application:
+    name: card-api
+  datasource:
+    # PostgreSQL by default. SQL Server: jdbc:sqlserver://host:1433;databaseName=cardrewards;
+    #   encrypt=true;sendStringParametersAsUnicode=false
+    # Without the last setting the driver sends every string as NVARCHAR, and SQL Server then converts
+    # the VARCHAR key columns row by row instead of seeking in their indexes.
+    url: ${DB_URL:jdbc:postgresql://localhost:5432/cardrewards}
+    username: ${DB_USER:cardrewards}
+    password: ${DB_PASSWORD:cardrewards}
+  flyway:
+    locations: classpath:db/migration/{vendor}   # postgresql or sqlserver
+  jpa:
+    open-in-view: false
+    hibernate:
+      ddl-auto: validate   # Flyway owns the schema; Hibernate only checks it matches
+  mvc:
+    problemdetails:
+      enabled: true
+  data:
+    redis:
+      host: ${REDIS_HOST:localhost}
+      port: ${REDIS_PORT:6379}
+      connect-timeout: 250ms
+      timeout: 250ms       # Redis only speeds things up here; never let it hold up a purchase
+  security:
+    oauth2:
+      resourceserver:
+        jwt:
+          # The issuer is the address browsers use, so it is what the tokens carry. The keys are fetched
+          # from the address this service can reach, which is a different one inside Docker.
+          issuer-uri: ${AUTH_ISSUER:http://localhost:9000}
+          jwk-set-uri: ${AUTH_JWKS_URI:http://localhost:9000/oauth2/jwks}
+          audiences: card-api
+
+# Fraud rules. Tune per environment without a code change.
+fraud:
+  velocity:
+    max-transactions: 5      # attempts allowed per card inside the window
+    window: 10m
+  amount:
+    min-history: 5           # approved transactions needed before the spike rule applies
+    spike-multiplier: 5      # flag when amount > multiplier x the card's recent average...
+    spike-floor: 10000.00    # ...and above this floor, so small purchases are never flagged
+    new-card-ceiling: 200000.00  # hard cap while a card has too little history
+
+# Token buckets in Redis, shared by every instance of this service.
+rate-limit:
+  user:                      # a person using the portal
+    capacity: ${USER_RATE_CAPACITY:60}
+    refill-per-second: ${USER_RATE_REFILL:10}
+  client:                    # a system, e.g. the payment gateway carrying every cardholder's purchases
+    capacity: ${CLIENT_RATE_CAPACITY:500}
+    refill-per-second: ${CLIENT_RATE_REFILL:200}
+
+spending:
+  cache-ttl: 10m
+  zone: Asia/Kolkata         # where a statement month starts and ends
+
+springdoc:
+  swagger-ui:
+    path: /swagger-ui.html
+  api-docs:
+    path: /v3/api-docs
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info
+  health:
+    redis:
+      enabled: false         # the API still works without Redis, so Redis must not mark it unhealthy

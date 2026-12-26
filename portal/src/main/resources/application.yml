@@ -1,0 +1,33 @@
+server:
+  port: 8081
+  servlet:
+    session:
+      timeout: 15m
+      cookie:
+        name: PORTAL_SESSION
+        http-only: true
+        same-site: lax          # strict would drop the cookie on the way back from the login page
+
+spring:
+  application:
+    name: portal
+  mvc:
+    view:
+      prefix: /WEB-INF/jsp/
+      suffix: .jsp
+  data:
+    redis:
+      host: ${REDIS_HOST:localhost}
+      port: ${REDIS_PORT:6379}
+
+portal:
+  api-url: ${CARD_API_URL:http://localhost:8080}
+  auth-url: ${AUTH_ISSUER:http://localhost:9000}             # where browsers find the login page
+  auth-internal-url: ${AUTH_INTERNAL_URL:http://localhost:9000}  # where this server finds it
+  client-secret: ${PORTAL_CLIENT_SECRET:portal-secret}       # demo value; set your own
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health

@@ -3,8 +3,18 @@
   "info": {
     "title": "Card Transaction & Rewards API",
     "description": "Authorize card transactions with fraud checks, view transaction history, reverse transactions, and earn or redeem reward points. A declined authorization is still a successful API call: it returns 201 with status DECLINED and a plain-language reason.",
-    "version": "0.1.0"
+    "version": "0.2.0"
   },
+  "servers": [
+    {
+      "url": "http://localhost:8080"
+    }
+  ],
+  "security": [
+    {
+      "accessToken": []
+    }
+  ],
   "paths": {
     "/api/transactions/{id}/reversal": {
       "post": {
@@ -40,12 +50,57 @@
       }
     },
     "/api/cards": {
+      "get": {
+        "tags": [
+          "Cards"
+        ],
+        "summary": "List cards, newest first",
+        "description": "Cardholders get their own cards; card operations staff get all of them.",
+        "operationId": "list",
+        "parameters": [
+          {
+            "name": "page",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "default": 0,
+              "minimum": 0
+            }
+          },
+          {
+            "name": "size",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "default": 20,
+              "maximum": 100,
+              "minimum": 1
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/PageResponseCardResponse"
+                }
+              }
+            }
+          }
+        }
+      },
       "post": {
         "tags": [
           "Cards"
         ],
         "summary": "Issue a card",
-        "description": "Validates the card number with the Luhn check and stores only its last 4 digits.",
+        "description": "Card operations staff only. Validates the card number with the Luhn check and stores only its last 4 digits.",
         "operationId": "create",
         "requestBody": {
           "content": {
@@ -162,7 +217,7 @@
           "Transactions"
         ],
         "summary": "Authorize a purchase",
-        "description": "201 with status APPROVED or DECLINED (a decline is a normal outcome, with a reason). Send an Idempotency-Key to make retries safe: a repeat returns 200 with the original result and the header Idempotent-Replayed: true.",
+        "description": "Called by the payment gateway, not by cardholders. 201 with status APPROVED or DECLINED (a decline is a normal outcome, with a reason). Send an Idempotency-Key to make retries safe: a repeat returns 200 with the original result and the header Idempotent-Replayed: true.",
         "operationId": "authorize",
         "parameters": [
           {
@@ -216,7 +271,7 @@
           "Rewards"
         ],
         "summary": "Redeem points",
-        "description": "Minimum 100 points. Returns 422 if the balance is too low.",
+        "description": "Only the cardholder can redeem. Minimum 100 points. Returns 422 if the balance is too low.",
         "operationId": "redeem",
         "parameters": [
           {
@@ -259,7 +314,7 @@
           "Cards"
         ],
         "summary": "Block or unblock a card",
-        "description": "A blocked card has every authorization declined.",
+        "description": "A blocked card has every authorization declined. Cardholders can block their own card at any time; only card operations staff can unblock one, because whoever stole the card may also have the password.",
         "operationId": "changeStatus",
         "parameters": [
           {
@@ -360,13 +415,54 @@
         }
       }
     },
+    "/api/cards/{cardId}/spending": {
+      "get": {
+        "tags": [
+          "Spending"
+        ],
+        "summary": "One month's approved spending by category",
+        "description": "Month as yyyy-MM; this month when left out.",
+        "operationId": "summary",
+        "parameters": [
+          {
+            "name": "cardId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          },
+          {
+            "name": "month",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/SpendingSummary"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/cards/{cardId}/rewards": {
       "get": {
         "tags": [
           "Rewards"
         ],
         "summary": "Points balance and ledger history, newest first",
-        "operationId": "summary",
+        "operationId": "summary_1",
         "parameters": [
           {
             "name": "cardId",
@@ -484,6 +580,13 @@
       "CreateCardRequest": {
         "type": "object",
         "properties": {
+          "ownerId": {
+            "type": "string",
+            "description": "User id of the cardholder, who can then see this card",
+            "example": "asha",
+            "minLength": 1,
+            "pattern": "[A-Za-z0-9._-]{1,100}"
+          },
           "holderName": {
             "type": "string",
             "example": "Asha Verma",
@@ -506,7 +609,8 @@
         "required": [
           "cardNumber",
           "creditLimit",
-          "holderName"
+          "holderName",
+          "ownerId"
         ]
       },
       "CardResponse": {
@@ -515,6 +619,9 @@
           "id": {
             "type": "integer",
             "format": "int64"
+          },
+          "ownerId": {
+            "type": "string"
           },
           "holderName": {
             "type": "string"
@@ -681,6 +788,33 @@
           "status"
         ]
       },
+      "PageResponseCardResponse": {
+        "type": "object",
+        "properties": {
+          "content": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CardResponse"
+            }
+          },
+          "page": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "size": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "totalElements": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "totalPages": {
+            "type": "integer",
+            "format": "int32"
+          }
+        }
+      },
       "PageResponseTransactionResponse": {
         "type": "object",
         "properties": {
@@ -707,6 +841,62 @@
             "format": "int32"
           }
         }
+      },
+      "Category": {
+        "type": "object",
+        "properties": {
+          "category": {
+            "type": "string",
+            "enum": [
+              "TRAVEL",
+              "DINING",
+              "GROCERY",
+              "FUEL",
+              "SHOPPING",
+              "OTHER"
+            ]
+          },
+          "total": {
+            "type": "number"
+          },
+          "purchases": {
+            "type": "integer",
+            "format": "int64"
+          }
+        }
+      },
+      "SpendingSummary": {
+        "type": "object",
+        "properties": {
+          "cardId": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "month": {
+            "type": "string"
+          },
+          "total": {
+            "type": "number"
+          },
+          "purchases": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "categories": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Category"
+            }
+          }
+        }
+      }
+    },
+    "securitySchemes": {
+      "accessToken": {
+        "type": "http",
+        "description": "An access token from auth-server, e.g. from scripts/token.sh",
+        "scheme": "bearer",
+        "bearerFormat": "JWT"
       }
     }
   }

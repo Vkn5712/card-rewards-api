@@ -1,0 +1,44 @@
+server:
+  port: 9000
+  servlet:
+    session:
+      cookie:
+        # Cookies ignore the port, so on localhost the portal would overwrite a cookie of the same name.
+        name: AUTH_SESSION
+        same-site: lax
+
+spring:
+  application:
+    name: auth-server
+
+auth:
+  # The address browsers use. It goes into every token, and the services check it.
+  issuer: ${AUTH_ISSUER:http://localhost:9000}
+  # PEM private key (PKCS#8). Without one a new key is made at each start, which invalidates older tokens.
+  signing-key: ${AUTH_SIGNING_KEY:}
+  # Short, because an access token cannot be taken back once issued.
+  access-token-ttl: ${AUTH_ACCESS_TOKEN_TTL:5m}
+  portal-url: ${PORTAL_URL:http://localhost:8081}
+  # BCrypt hashes of demo secrets. For real use, set your own through the environment.
+  portal-secret: ${PORTAL_CLIENT_SECRET_HASH:$2a$10$.fOQDYl7k0gcVtTEx.8pRuwYHKVrYYuMteDr0qqMplC1JCAc/mSNu}
+  gateway-secret: ${GATEWAY_CLIENT_SECRET_HASH:$2a$10$CCTT1Tkovba/.bpBdGvZoullMM.L.el/jW86Wk8K6s9Rf7nMku7Se}
+  # Demo users. The password of each one is "password".
+  users:
+    - id: asha
+      name: Asha Verma
+      password: "$2a$10$RH1qaL1kqjDo5ZMQJ6VKLe38tqgHM3pGI1plcPOjTUHb8f53PHnem"
+      role: CARDHOLDER
+    - id: rohan
+      name: Rohan Iyer
+      password: "$2a$10$Sr47gPo6FwKKT1CA8TEZ.uy/jhilzPzSYRGGbyy2/n.jI2C0PUBDa"
+      role: CARDHOLDER
+    - id: priya
+      name: Priya Nair
+      password: "$2a$10$kWdm.U2mwW1LfUKNL4GK4eDXueuzwD41PPqxbUtCwP0uqN5G5cZIW"
+      role: CARD_OPS
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health
